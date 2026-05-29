@@ -490,6 +490,25 @@
         };
 
         
+        const readApiJsonResponse = async (response) => {
+            const text = await response.text();
+            try {
+                return JSON.parse(text);
+            } catch {
+                if (text.trimStart().startsWith("<")) {
+                    if (response.status >= 502 || response.status === 504) {
+                        throw new Error(
+                            "서버 응답 시간이 초과되었습니다. Render 무료 플랜은 분석 중 연결이 끊길 수 있습니다. 1~2분 후 다시 시도하거나 PDF 페이지 수를 줄여주세요."
+                        );
+                    }
+                    throw new Error(
+                        `서버가 JSON 대신 HTML을 반환했습니다 (${response.status}). 페이지를 새로고침 후 다시 시도해주세요.`
+                    );
+                }
+                throw new Error("서버 응답을 해석할 수 없습니다.");
+            }
+        };
+
         const analyzeEstimate = async (base64Images, mimeType) => {
               const apiKey = getStoredApiKey();
               if (!apiKey) {
@@ -505,11 +524,11 @@
                       },
                       body: JSON.stringify({ base64Images, mimeType, model: ANALYSIS_MODEL }),
                   });
+                  const data = await readApiJsonResponse(response);
                   if (!response.ok) {
-                      const errData = await response.json();
-                      throw new Error(errData.error || `서버 분석 실패 (${response.status})`);
+                      throw new Error(data.error || `서버 분석 실패 (${response.status})`);
                   }
-                  return await response.json();
+                  return data;
               } catch (error) {
                   console.error("서버 API 호출 중 오류:", error);
                   if (error instanceof Error) {
@@ -770,7 +789,7 @@
             if (!state.pdfDoc || pageNum < 1 || pageNum > state.pdfDoc.numPages) return;
 
             const page = await state.pdfDoc.getPage(pageNum);
-            const viewport = page.getViewport({ scale: 1.5 });
+            const viewport = page.getViewport({ scale: 1.2 });
             const canvas = document.createElement('canvas');
             const context = canvas.getContext('2d');
             canvas.height = viewport.height;
@@ -793,7 +812,7 @@
             try {
                 for (let pageNum = 1; pageNum <= state.pdfDoc.numPages; pageNum++) {
                     const page = await state.pdfDoc.getPage(pageNum);
-                    const viewport = page.getViewport({ scale: 1.5 });
+                    const viewport = page.getViewport({ scale: 1.2 });
                     dom.pdfCanvas.height = viewport.height;
                     dom.pdfCanvas.width = viewport.width;
                     const context = dom.pdfCanvas.getContext('2d');

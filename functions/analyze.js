@@ -81,6 +81,35 @@ async function generateWithProFallback(ai, params) {
   }
 }
 
+function parseModelJson(rawText) {
+  if (!rawText || typeof rawText !== "string") return {};
+  let text = rawText.trim();
+  if (text.startsWith("<")) {
+    const err = new Error(
+      "AI 응답 형식 오류입니다. 잠시 후 다시 시도하거나 더 선명한 이미지로 업로드해주세요."
+    );
+    err.status = 502;
+    throw err;
+  }
+  if (text.startsWith("```")) {
+    text = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
+  }
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start >= 0 && end > start) {
+    text = text.slice(start, end + 1);
+  }
+  try {
+    return JSON.parse(text || "{}");
+  } catch {
+    const err = new Error(
+      "AI가 견적서 항목을 JSON으로 변환하지 못했습니다. 다시 시도해주세요."
+    );
+    err.status = 500;
+    throw err;
+  }
+}
+
 export function resolveApiKey({ headers = {}, body = {} }) {
   const fromHeader = headers["x-gemini-api-key"] || headers["X-Gemini-Api-Key"];
   const fromBody = body?.apiKey;
@@ -228,7 +257,7 @@ export async function runAnalyze({ base64Images, mimeType, apiKey }) {
   });
   usedFallback = fallbackUsed;
 
-  const parsedData = JSON.parse(jsonResponse.text?.trim() || "{}");
+  const parsedData = parseModelJson(jsonResponse.text);
 
   const estimateData = {
     constructionType: parsedData.constructionType || "알수없음",

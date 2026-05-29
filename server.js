@@ -38,6 +38,7 @@ app.use(express.urlencoded({ limit: "50mb", extended: true }));
 const isProd = process.env.NODE_ENV === "production";
 
 app.post("/api/analyze", async (req, res) => {
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
   console.log("[API] Received /api/analyze request");
   try {
     const { base64Images, mimeType } = req.body;
