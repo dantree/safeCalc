@@ -66,14 +66,15 @@ async function setupServer() {
     app.use(vite.middlewares);
   } else {
     app.use(express.static(path.resolve(__dirname, "dist")));
-    app.get("*", (req, res) => {
+    // Express 5: '*' 단독 사용 불가 → named wildcard
+    app.get("/{*splat}", (_req, res) => {
       res.sendFile(path.resolve(__dirname, "dist", "index.html"));
     });
   }
 
-  const port = 3000;
+  const port = Number(process.env.PORT) || 3000;
   app.listen(port, "0.0.0.0", () => {
-    console.log(`[Server] Application dev-server started on port ${port}`);
+    console.log(`[Server] Listening on port ${port}`);
   });
 }
 
