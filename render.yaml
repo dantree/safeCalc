@@ -1,11 +1,9 @@
 # Render 무료 Web Service — 서버 API 키 불필요 (사용자가 화면에서 키 입력)
+# 주의: 빌드 시 NODE_ENV=production 이면 vite(devDependency)가 설치되지 않아 빌드 실패함
 services:
   - type: web
     name: safecalc
     runtime: node
     plan: free
-    buildCommand: npm install && npm run build
+    buildCommand: npm install --include=dev && npm run build
     startCommand: npm start
-    envVars:
-      - key: NODE_ENV
-        value: production
