@@ -1,0 +1,1072 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>산업안전보건관리비 AI 계산기 (웹용)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"
+        integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA=="
+        crossorigin="anonymous" referrerpolicy="no-referrer" />
+    <script src="https://unpkg.com/pdfjs-dist@2.16.105/build/pdf.min.js"></script>
+    <script>
+        if (window.pdfjsLib) {
+            window.pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@2.16.105/build/pdf.worker.min.js`;
+        }
+    </script>
+    <style>
+        #toast-container {
+            position: fixed;
+            bottom: 1rem;
+            right: 1rem;
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .toast {
+            padding: 1rem;
+            border-radius: 0.5rem;
+            color: white;
+            font-size: 0.875rem;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+            opacity: 0;
+            transform: translateX(100%);
+            animation: slideIn 0.5s forwards, fadeOut 0.5s 4.5s forwards;
+        }
+
+        .toast.success { background-color: #28a745; }
+        .toast.error { background-color: #dc3545; }
+        .toast.warn { background-color: #ffc107; color: #212529; }
+        .toast.info { background-color: #17a2b8; }
+
+        @keyframes slideIn {
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+        @keyframes fadeOut {
+            from {
+                opacity: 1;
+            }
+            to {
+                opacity: 0;
+            }
+        }
+    </style>
+<link rel="stylesheet" href="/index.css">
+</head>
+<body class="bg-slate-100">
+    <div id="toast-container"></div>
+    <div class="min-h-screen text-slate-800">
+        <header class="bg-white shadow-md">
+            <div class="container mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="flex items-center justify-between h-20">
+                    <div class="flex items-center">
+                        <i class="fa-solid fa-helmet-safety text-3xl text-blue-600"></i>
+                        <h1 class="text-2xl font-bold text-slate-800 ml-3">
+                            산업안전보건관리비 AI 계산기
+                        </h1>
+                    </div>
+                    <p class="text-sm text-slate-500 hidden md:block">
+                        Gemini AI 기반 견적서 분석
+                    </p>
+                </div>
+            </div>
+        </header>
+        <main class="container mx-auto p-4 md:p-8">
+            <div class="max-w-4xl mx-auto bg-white rounded-2xl shadow-lg p-6 md:p-8">
+                <h2 class="text-2xl font-bold text-slate-700 mb-6 border-b pb-4">1. 설정 및 업로드</h2>
+
+                <!-- Gemini API Key -->
+                <div class="mb-6 p-4 bg-slate-50 rounded-lg border border-slate-200">
+                    <h3 class="font-semibold text-slate-700 text-sm mb-1">
+                        <i class="fa-solid fa-key text-amber-600 mr-2"></i>Gemini API 키
+                    </h3>
+                    <p class="text-xs text-slate-500 mb-3">
+                        키는 이 브라우저(localStorage)에만 저장됩니다.
+                        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer"
+                            class="text-blue-600 hover:underline">Google AI Studio</a>에서 무료로 발급할 수 있습니다.
+                    </p>
+                    <div class="flex flex-col sm:flex-row gap-2">
+                        <input type="password" id="api-key-input" autocomplete="off"
+                            placeholder="AIzaSy..."
+                            class="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500" />
+                        <button type="button" id="api-key-save-btn"
+                            class="px-4 py-2 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700 transition-colors">
+                            저장
+                        </button>
+                        <button type="button" id="api-key-clear-btn"
+                            class="px-4 py-2 bg-white border border-slate-300 text-slate-600 text-sm font-semibold rounded-lg hover:bg-slate-100 transition-colors">
+                            삭제
+                        </button>
+                    </div>
+                    <p id="api-key-status" class="text-xs mt-2 text-amber-600">API 키가 저장되지 않았습니다.</p>
+                </div>
+
+                <!-- File Upload -->
+                <canvas id="pdf-canvas" style="display: none;"></canvas>
+                <div class="flex flex-col md:flex-row items-start gap-6">
+                    <div id="drop-zone"
+                        class="w-full md:w-1/2 h-64 border-2 border-dashed rounded-lg flex flex-col justify-center items-center text-center p-4 transition-colors duration-300 border-slate-300 bg-slate-50">
+                        <input type="file" id="file-upload" class="hidden" accept="image/*,application/pdf" />
+                        <label for="file-upload" class="cursor-pointer">
+                            <i class="fa-solid fa-cloud-arrow-up text-4xl text-slate-400 mb-4"></i>
+                            <p class="text-slate-600">파일을 드래그하거나 클릭하여 업로드</p>
+                            <p class="text-xs text-slate-500 mt-1">PNG, JPG, PDF 등</p>
+                        </label>
+                    </div>
+                    <div class="w-full md:w-1/2 h-64 bg-slate-100 rounded-lg flex flex-col justify-between items-center overflow-hidden border">
+                        <div id="preview-container" class="w-full h-full flex justify-center items-center flex-grow">
+                            <p class="text-slate-500">이미지 또는 PDF 미리보기</p>
+                        </div>
+                        <div id="pdf-pagination" class="w-full bg-slate-200 p-2 flex justify-center items-center gap-4 border-t hidden">
+                            <button id="pdf-prev" class="px-3 py-1 bg-white rounded shadow disabled:opacity-50 disabled:cursor-not-allowed">
+                                <i class="fa-solid fa-chevron-left"></i>
+                            </button>
+                            <span id="pdf-page-info" class="text-sm font-medium"></span>
+                            <button id="pdf-next" class="px-3 py-1 bg-white rounded shadow disabled:opacity-50 disabled:cursor-not-allowed">
+                                <i class="fa-solid fa-chevron-right"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Action Button -->
+                <div class="mt-6 flex items-center justify-between bg-slate-50 p-4 rounded-lg">
+                    <div class="flex items-center">
+                        <input id="force-calc-checkbox" type="checkbox"
+                            class="h-5 w-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer" />
+                        <label for="force-calc-checkbox" class="ml-3 text-sm text-slate-600">
+                            총 공사비 2천만원 미만일 경우에도 계산 강제 실행
+                        </label>
+                    </div>
+                    <button id="process-button"
+                        class="flex items-center justify-center px-6 py-3 bg-blue-600 text-white font-semibold rounded-lg shadow-md hover:bg-blue-700 disabled:bg-slate-400 disabled:cursor-not-allowed transition-colors duration-300">
+                        <span id="button-icon-container">
+                          <i class="fa-solid fa-calculator mr-2"></i>
+                        </span>
+                        <span id="button-text">분석 및 계산 실행</span>
+                    </button>
+                </div>
+                
+                <!-- Error Display -->
+                <div id="error-container" class="hidden mt-6 p-4 bg-red-100 text-red-700 border border-red-200 rounded-lg" role="alert">
+                    <p class="font-bold">오류 발생</p>
+                    <p id="error-message"></p>
+                </div>
+
+                <!-- Result Section -->
+                <div id="result-section" class="hidden mt-8">
+                    <h2 class="text-2xl font-bold text-slate-700 mb-6 border-b pb-4">2. 분석 및 계산 결과</h2>
+                    <div id="result-content"></div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script type="module">
+        const API_KEY_STORAGE = 'safeCalc_gemini_api_key';
+        const ANALYSIS_MODEL = 'gemini-2.5-pro';
+
+        // --- GLOBAL STATE ---
+        let state = {
+            analysisData: null, // { base64Images: string[], mimeType: string }
+            extractedData: null,
+            originalExtractedData: null,
+            extractedText: '',
+            calculationResult: null,
+            isLoading: false,
+            forceCalculation: false,
+            pdfDoc: null,
+            pdfCurrentPage: 1,
+        };
+
+        const MIN_TOTAL_COST = 20_000_000;
+
+        // --- DOM ELEMENTS ---
+        const dom = {
+            dropZone: document.getElementById('drop-zone'),
+            fileInput: document.getElementById('file-upload'),
+            previewContainer: document.getElementById('preview-container'),
+            pdfCanvas: document.getElementById('pdf-canvas'),
+            pdfPagination: document.getElementById('pdf-pagination'),
+            pdfPrevBtn: document.getElementById('pdf-prev'),
+            pdfNextBtn: document.getElementById('pdf-next'),
+            pdfPageInfo: document.getElementById('pdf-page-info'),
+            forceCalcCheckbox: document.getElementById('force-calc-checkbox'),
+            processButton: document.getElementById('process-button'),
+            buttonText: document.getElementById('button-text'),
+            buttonIconContainer: document.getElementById('button-icon-container'),
+            errorContainer: document.getElementById('error-container'),
+            errorMessage: document.getElementById('error-message'),
+            resultSection: document.getElementById('result-section'),
+            resultContent: document.getElementById('result-content'),
+            toastContainer: document.getElementById('toast-container'),
+            apiKeyInput: document.getElementById('api-key-input'),
+            apiKeySaveBtn: document.getElementById('api-key-save-btn'),
+            apiKeyClearBtn: document.getElementById('api-key-clear-btn'),
+            apiKeyStatus: document.getElementById('api-key-status'),
+        };
+
+        const getStoredApiKey = () => (localStorage.getItem(API_KEY_STORAGE) || '').trim();
+
+        const updateApiKeyStatus = () => {
+            const key = getStoredApiKey();
+            if (key) {
+                const suffix = key.length >= 4 ? key.slice(-4) : '****';
+                dom.apiKeyStatus.textContent = `저장됨 · 끝 4자리 …${suffix} (분석 시 이 키를 사용합니다)`;
+                dom.apiKeyStatus.className = 'text-xs mt-2 text-emerald-600';
+                dom.apiKeyInput.placeholder = '저장된 키가 있습니다. 변경하려면 새 키 입력 후 저장';
+            } else {
+                dom.apiKeyStatus.textContent = 'API 키가 없습니다. 분석 전에 키를 입력하고 저장해주세요.';
+                dom.apiKeyStatus.className = 'text-xs mt-2 text-amber-600';
+                dom.apiKeyInput.placeholder = 'AIzaSy...';
+            }
+        };
+
+        const saveApiKey = () => {
+            const key = dom.apiKeyInput.value.trim();
+            if (!key || key.length < 10) {
+                showToast('유효한 API 키를 입력해주세요.', 'error');
+                return;
+            }
+            localStorage.setItem(API_KEY_STORAGE, key);
+            dom.apiKeyInput.value = '';
+            updateApiKeyStatus();
+            showToast('API 키가 저장되었습니다.', 'success');
+            clearError();
+        };
+
+        const clearApiKey = () => {
+            localStorage.removeItem(API_KEY_STORAGE);
+            dom.apiKeyInput.value = '';
+            updateApiKeyStatus();
+            showToast('저장된 API 키를 삭제했습니다.', 'info');
+        };
+
+        // --- UTILS & HELPERS ---
+        const showToast = (message, type = 'info') => {
+            const toast = document.createElement('div');
+            toast.className = `toast ${type}`;
+            toast.textContent = message;
+            dom.toastContainer.appendChild(toast);
+            setTimeout(() => {
+                toast.remove();
+            }, 5000);
+        };
+
+        const setLoading = (loading) => {
+            state.isLoading = loading;
+            dom.processButton.disabled = loading || !state.analysisData;
+            if (loading) {
+                dom.buttonText.textContent = 'Pro 모델로 분석 중...';
+                dom.buttonIconContainer.innerHTML = `<div class="inline-block h-5 w-5 animate-spin rounded-full border-2 border-solid border-current border-r-transparent align-[-0.125em] motion-reduce:animate-[spin_1.5s_linear_infinite]" role="status"></div>`;
+            } else {
+                dom.buttonText.textContent = '분석 및 계산 실행';
+                dom.buttonIconContainer.innerHTML = `<i class="fa-solid fa-calculator mr-2"></i>`;
+            }
+        };
+
+        const showError = (message) => {
+            dom.errorContainer.classList.remove('hidden');
+            dom.errorMessage.textContent = message;
+        };
+
+        const clearError = () => {
+            dom.errorContainer.classList.add('hidden');
+            dom.errorMessage.textContent = '';
+        };
+
+        const resetState = () => {
+            state.analysisData = null;
+            state.extractedData = null;
+            state.originalExtractedData = null;
+            state.extractedText = '';
+            state.calculationResult = null;
+            state.pdfDoc = null;
+            state.pdfCurrentPage = 1;
+            dom.previewContainer.innerHTML = '<p class="text-slate-500">이미지 또는 PDF 미리보기</p>';
+            dom.pdfPagination.classList.add('hidden');
+            dom.resultSection.classList.add('hidden');
+            dom.fileInput.value = ''; // Reset file input
+            updateProcessButtonState();
+            clearError();
+        };
+
+        const updateProcessButtonState = () => {
+             dom.processButton.disabled = state.isLoading || !state.analysisData;
+        };
+        
+        const formatDisplayCurrency = (value) => {
+            if (value === undefined || value === null) return 'N/A';
+            return `${Math.round(value).toLocaleString('ko-KR')}원`;
+        };
+        
+        const formatCurrencyInput = (value) => {
+            if ([null, undefined, ''].includes(value)) return '';
+            const num = Number(String(value).replace(/,/g, ''));
+            if (isNaN(num)) return '';
+            return num.toLocaleString('ko-KR');
+        };
+
+        const parseCurrencyInput = (value) => {
+            if (typeof value !== 'string') return Number(value) || 0;
+            return Number(value.replace(/,/g, '')) || 0;
+        };
+
+        // --- SERVICES (GEMINI & CALCULATION) ---
+
+        const ConstructionType = {
+            ARCHITECTURE: '건축공사',
+            CIVIL: '토목공사',
+            HEAVY: '중건설공사',
+            SPECIAL: '특수건설공사',
+            UNKNOWN: '알수없음'
+        };
+
+        const DetailsClassification = {
+            CLASSIFIED: 'CLASSIFIED',
+            UNCLASSIFIED: 'UNCLASSIFIED'
+        };
+
+        const RATES = {
+            [ConstructionType.ARCHITECTURE]: [
+                { min: 0, max: 500_000_000, rate: 0.0311, base: 0 },
+                { min: 500_000_000, max: 5_000_000_000, rate: 0.0228, base: 4_325_000 },
+                { min: 5_000_000_000, max: Infinity, rate: 0.0237, base: 0 },
+            ],
+            [ConstructionType.CIVIL]: [
+                { min: 0, max: 500_000_000, rate: 0.0315, base: 0 },
+                { min: 500_000_000, max: 5_000_000_000, rate: 0.0253, base: 3_300_000 },
+                { min: 5_000_000_000, max: Infinity, rate: 0.0260, base: 0 },
+            ],
+            [ConstructionType.HEAVY]: [
+                { min: 0, max: 500_000_000, rate: 0.0364, base: 0 },
+                { min: 500_000_000, max: 5_000_000_000, rate: 0.0305, base: 2_975_000 },
+                { min: 5_000_000_000, max: Infinity, rate: 0.0311, base: 0 },
+            ],
+            [ConstructionType.SPECIAL]: [
+                { min: 0, max: 500_000_000, rate: 0.0207, base: 0 },
+                { min: 500_000_000, max: 5_000_000_000, rate: 0.0159, base: 2_450_000 },
+                { min: 5_000_000_000, max: Infinity, rate: 0.0164, base: 0 },
+            ],
+            [ConstructionType.UNKNOWN]: []
+        };
+        
+        const getConstructionTypeEnum = (typeString) => {
+            if (!typeString) return ConstructionType.UNKNOWN;
+            if (typeString.includes('건축')) return ConstructionType.ARCHITECTURE;
+            if (typeString.includes('토목')) return ConstructionType.CIVIL;
+            if (typeString.includes('중건설')) return ConstructionType.HEAVY;
+            if (typeString.includes('특수')) return ConstructionType.SPECIAL;
+            return ConstructionType.UNKNOWN;
+        }
+
+        const calculateSafetyFee = (data) => {
+            const {
+                totalConstructionCost, subtotal, vat, safetyManagementFee, finishedGoodsValue,
+                directMaterialCost, indirectMaterialCost, directLaborCost,
+                detailsClassification, constructionType
+            } = data;
+
+            const typeEnum = getConstructionTypeEnum(constructionType);
+            const rateTiers = RATES[typeEnum];
+
+            if (!rateTiers || rateTiers.length === 0) {
+                throw new Error(`계산 요율을 찾을 수 없습니다: ${constructionType}`);
+            }
+
+            const getFeeForTargetAmount = (target) => {
+                let effectiveTarget = target;
+                let isNegativeExceptionApplied = false;
+
+                if (target < 0) {
+                    isNegativeExceptionApplied = true;
+                    if (detailsClassification === DetailsClassification.CLASSIFIED && (directLaborCost || 0) > 0) {
+                        effectiveTarget = directLaborCost || 0;
+                    } else {
+                        effectiveTarget = 0;
+                    }
+                }
+
+                const tier = rateTiers.find(t => effectiveTarget >= t.min && effectiveTarget < t.max);
+                if (!tier) {
+                    throw new Error('대상액에 해당하는 요율 구간을 찾을 수 없습니다.');
+                }
+
+                const { rate, base } = tier;
+                const fee = (effectiveTarget * rate) + base;
+
+                return {
+                    targetAmount: target,
+                    effectiveTargetAmount: effectiveTarget,
+                    rate,
+                    baseAmount: base,
+                    calculatedFee: fee,
+                    isNegativeExceptionApplied
+                };
+            };
+
+            let calc1, calc2;
+
+            if (detailsClassification === DetailsClassification.CLASSIFIED) {
+                // Calculation 1: (Materials + Labor)
+                const target1 = (directMaterialCost || 0) + (directLaborCost || 0);
+                calc1 = getFeeForTargetAmount(target1);
+                calc1.note = '계산 기준: 직접재료비 + 직접노무비';
+
+                // Calculation 2: ((Materials - FinishedGoods + Labor) * Rate + Base) * 1.2
+                const target2 = (directMaterialCost || 0) - (finishedGoodsValue || 0) + (directLaborCost || 0);
+                const tempCalc2 = getFeeForTargetAmount(target2);
+                calc2 = {
+                    ...tempCalc2,
+                    calculatedFee: tempCalc2.calculatedFee * 1.2,
+                };
+                calc2.note = '계산 기준: ((직접재료비 - 완제품가액 + 직접노무비) * 요율 + 기초액) * 1.2';
+                if (tempCalc2.isNegativeExceptionApplied) {
+                    calc2.note += ` [음수 예외 적용] 초기 대상액(${target2.toLocaleString()}원)이 음수이므로, 직접노무비를 대상액으로 재계산합니다.`
+                }
+            } else { // UNCLASSIFIED
+                // Calculation 1: (Total Construction Cost * 0.7)
+                const target1 = (totalConstructionCost || 0) * 0.7;
+                calc1 = getFeeForTargetAmount(target1);
+                calc1.note = `계산 기준: 총공사금액 * 70%`;
+
+                // Calculation 2
+                const initialTarget2 = ((totalConstructionCost || 0) * 0.7) - (finishedGoodsValue || 0);
+                let effectiveTargetForCalc2;
+                let isAdjusted = false;
+
+                if (initialTarget2 < 0) {
+                    effectiveTargetForCalc2 = ((totalConstructionCost || 0) - (finishedGoodsValue || 0)) * 0.7;
+                    isAdjusted = true;
+                } else {
+                    effectiveTargetForCalc2 = initialTarget2;
+                }
+
+                const tempCalc2 = getFeeForTargetAmount(effectiveTargetForCalc2);
+                calc2 = {
+                    ...tempCalc2,
+                    targetAmount: initialTarget2, // Always show the first-calculated target amount
+                    calculatedFee: tempCalc2.calculatedFee * 1.2,
+                };
+
+                let note2 = `계산 기준: ((총공사금액 * 70%) - 완제품가액) * 요율 + 기초액) * 1.2`;
+                if (isAdjusted) {
+                    note2 = `계산 기준: [((총공사금액 - 완제품가액) * 70%) * 요율 + 기초액] * 1.2`;
+                    note2 += ` [음수 예외 적용] 초기 대상액(${initialTarget2.toLocaleString()}원)이 음수이므로, (총공사금액 - 완제품가액) * 70% = ${effectiveTargetForCalc2.toLocaleString()}원을 대상액으로 재계산합니다.`;
+                }
+
+                if (tempCalc2.isNegativeExceptionApplied) {
+                    if (isAdjusted) {
+                        note2 += ` 재계산된 대상액도 음수이므로 최종적으로 0원을 사용합니다.`;
+                    } else {
+                         note2 += ` [음수 예외 적용] 초기 대상액(${initialTarget2.toLocaleString()}원)이 음수이므로, 0원을 대상액으로 재계산합니다.`;
+                    }
+                }
+                calc2.note = note2;
+            }
+
+            const finalFee = Math.min(calc1.calculatedFee, calc2.calculatedFee);
+            const finalNote = `최종 금액은 계산 ①과 계산 ② 중 더 작은 값으로 결정됩니다.`;
+
+            return {
+                calc1Result: calc1,
+                calc2Result: calc2,
+                finalFee,
+                note: finalNote
+            };
+        };
+
+        
+        const analyzeEstimate = async (base64Images, mimeType) => {
+              const apiKey = getStoredApiKey();
+              if (!apiKey) {
+                  throw new Error('Gemini API 키가 없습니다. 상단에서 키를 입력하고 저장해주세요.');
+              }
+              try {
+                  const response = await fetch("/api/analyze", {
+                      method: "POST",
+                      headers: {
+                          "Content-Type": "application/json",
+                          "X-Gemini-Api-Key": apiKey,
+                          "X-Gemini-Model": ANALYSIS_MODEL,
+                      },
+                      body: JSON.stringify({ base64Images, mimeType, model: ANALYSIS_MODEL }),
+                  });
+                  if (!response.ok) {
+                      const errData = await response.json();
+                      throw new Error(errData.error || `서버 분석 실패 (${response.status})`);
+                  }
+                  return await response.json();
+              } catch (error) {
+                  console.error("서버 API 호출 중 오류:", error);
+                  throw new Error('견적서 분석에 실패했습니다. 이미지 해상도와 글씨 선명도를 확인해주세요.');
+              }
+        };
+
+
+        // --- UI RENDERING ---
+        const renderResults = () => {
+          const { extractedData, calculationResult, extractedText } = state;
+          if (!extractedData) {
+            dom.resultSection.classList.add('hidden');
+            return;
+          }
+
+          const isKnownType = Object.values(ConstructionType).includes(getConstructionTypeEnum(extractedData.constructionType));
+          const isClassified = extractedData.detailsClassification === DetailsClassification.CLASSIFIED;
+
+          const editableRowHTML = (id, label, value, disabled = false, items = []) => {
+            const hasItems = items && items.length > 0;
+            const contentId = `details-content-${id}`;
+            return `
+              <div class="border-b">
+                <div class="flex justify-between items-center py-2 px-4">
+                  <dt class="text-sm font-medium text-slate-600">${label}</dt>
+                  <dd>
+                    <input 
+                      type="text" 
+                      id="${id}" 
+                      class="w-40 text-right p-1 border border-slate-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 text-sm disabled:bg-slate-100 disabled:text-slate-500 currency-input"
+                      value="${formatCurrencyInput(value || 0)}"
+                      ${disabled ? 'disabled' : ''}
+                      aria-label="${label}"
+                      inputmode="numeric"
+                    />
+                  </dd>
+                </div>
+                ${hasItems ? `
+                <div class="px-4 pb-3">
+                  <button data-controls="${contentId}" class="collapsible-toggle text-xs text-blue-600 hover:underline flex items-center">
+                    <i class="fa-solid fa-chevron-down mr-1 transition-transform duration-200"></i>
+                    AI 추출 근거 보기 (금액 수정 가능)
+                  </button>
+                  <ul id="${contentId}" class="hidden mt-2 ml-1 text-sm text-slate-700 space-y-1 bg-slate-50 p-3 rounded-md border max-h-40 overflow-y-auto">
+                    ${items.map((item, index) => `
+                        <li class="flex justify-between items-center text-xs border-b border-slate-200 last:border-b-0 py-1 gap-2">
+                            <span class="flex-1 break-all pr-2" title="${item.name}">${item.name}</span>
+                             <div class="flex items-center">
+                                <input 
+                                    type="text"
+                                    class="w-28 text-right p-1 border rounded text-xs currency-input sub-item-amount"
+                                    data-category-total-id="${id}"
+                                    value="${formatCurrencyInput(item.amount)}"
+                                    aria-label="${item.name} 금액"
+                                    inputmode="numeric"
+                                />
+                                <button class="ml-2 text-slate-400 hover:text-red-500 remove-item-btn" aria-label="${item.name} 항목 삭제">
+                                    <i class="fa-solid fa-trash-can"></i>
+                                </button>
+                            </div>
+                        </li>
+                    `).join('')}
+                  </ul>
+                </div>` : ''}
+              </div>
+            `;
+          };
+            
+          const safetyFee = extractedData.safetyManagementFee || 0;
+          const originalSubtotal = extractedData.subtotal || 0;
+          
+          let adjustmentAndVatBlockHTML = '';
+          if (safetyFee > 0) {
+              const finalSubtotal = originalSubtotal - safetyFee;
+              const finalVat = finalSubtotal * 0.1;
+              const finalTotal = finalSubtotal + finalVat;
+              adjustmentAndVatBlockHTML = `
+                <div class="border-b">
+                    <div class="flex justify-between items-center py-2 px-4">
+                        <dt class="text-sm font-medium text-slate-600">조정된 공급가액</dt>
+                        <dd class="text-sm font-semibold">${formatDisplayCurrency(finalSubtotal)}</dd>
+                    </div>
+                </div>
+                <div class="border-b">
+                    <div class="flex justify-between items-center py-2 px-4">
+                        <dt class="text-sm font-medium text-slate-600">조정된 부가세 (10%)</dt>
+                        <dd class="text-sm font-semibold">${formatDisplayCurrency(finalVat)}</dd>
+                    </div>
+                </div>
+                <div class="border-b">
+                    <div class="flex justify-between items-center py-2 px-4 bg-slate-50">
+                        <dt class="text-sm font-bold text-slate-700">총 공사금액 (VAT 포함)</dt>
+                        <dd>
+                            <input type="text" id="total-cost-display" class="w-40 text-right p-1 border-0 rounded-md bg-slate-100 text-slate-800 font-semibold text-sm currency-input" value="${formatCurrencyInput(finalTotal)}" disabled aria-label="총 공사금액"/>
+                        </dd>
+                    </div>
+                </div>
+              `;
+          } else {
+              adjustmentAndVatBlockHTML = `
+                ${editableRowHTML('vat-input', '부가가치세 (VAT)', extractedData.vat)}
+                <div class="border-b">
+                    <div class="flex justify-between items-center py-2 px-4 bg-slate-50">
+                        <dt class="text-sm font-bold text-slate-700">총 공사금액 (VAT 포함)</dt>
+                        <dd>
+                            <input type="text" id="total-cost-display" class="w-40 text-right p-1 border-0 rounded-md bg-slate-100 text-slate-800 font-semibold text-sm currency-input" value="${formatCurrencyInput(extractedData.totalConstructionCost || 0)}" disabled aria-label="총 공사금액"/>
+                        </dd>
+                    </div>
+                </div>
+              `;
+          }
+
+          const analysisHTML = `
+            <div class="bg-white rounded-lg border border-slate-200">
+               <h3 class="flex justify-between items-center text-lg font-semibold text-slate-700 p-4 bg-slate-50 border-b rounded-t-lg">
+                  <span>
+                    <i class="fa-solid fa-file-invoice-dollar mr-2 text-slate-500"></i> 견적서 분석 정보 (수정 가능)
+                  </span>
+                  <button id="recalculate-button" class="flex items-center px-4 py-2 bg-blue-500 text-white text-sm font-semibold rounded-lg shadow-sm hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-colors duration-200">
+                      <i class="fa-solid fa-sync-alt mr-2"></i>재계산
+                  </button>
+                </h3>
+              <div>
+                <div class="flex justify-between items-center py-2 px-4 border-b">
+                  <dt class="text-sm font-medium text-slate-600">공사 구분</dt>
+                  <dd>
+                    <select id="construction-type-select" class="w-40 p-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 text-sm">
+                      <option value="" ${!isKnownType ? 'selected' : ''} disabled>선택</option>
+                      ${Object.values(ConstructionType).filter(t => t !== ConstructionType.UNKNOWN).map(type => 
+                        `<option value="${type}" ${getConstructionTypeEnum(extractedData.constructionType) === type ? 'selected' : ''}>${type}</option>`).join('')}
+                    </select>
+                  </dd>
+                </div>
+                 <div class="flex justify-between items-center py-2 px-4 border-b">
+                  <dt class="text-sm font-medium text-slate-600">공사내역 구분</dt>
+                  <dd>
+                    <select id="details-classification-select" class="w-40 p-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 text-sm">
+                      <option value="${DetailsClassification.CLASSIFIED}" ${isClassified ? 'selected' : ''}>구분됨 (재료비/노무비)</option>
+                      <option value="${DetailsClassification.UNCLASSIFIED}" ${!isClassified ? 'selected' : ''}>구분안됨 (총액)</option>
+                    </select>
+                  </dd>
+                </div>
+                <!-- Cost breakdown inputs -->
+                ${editableRowHTML('subtotal-input', '공급가액', originalSubtotal)}
+                ${editableRowHTML('safety-fee-input', '기존 안전관리비', extractedData.safetyManagementFee)}
+                ${adjustmentAndVatBlockHTML}
+                ${editableRowHTML('finished-goods-input', '완제품가액', extractedData.finishedGoodsValue)}
+                <hr class="my-2"/>
+                ${editableRowHTML('direct-material-cost-input', '직접재료비', extractedData.directMaterialCost, !isClassified, extractedData.directMaterialCostItems)}
+                ${editableRowHTML('indirect-material-cost-input', '간접재료비', extractedData.indirectMaterialCost, !isClassified)}
+                ${editableRowHTML('direct-labor-cost-input', '직접노무비', extractedData.directLaborCost, !isClassified, extractedData.directLaborCostItems)}
+              </div>
+            </div>`;
+
+          const calculationHTML = calculationResult ? `
+            <div class="bg-white rounded-lg border border-slate-200">
+              <h3 class="text-lg font-semibold text-slate-700 p-4 bg-slate-50 border-b rounded-t-lg">
+                <i class="fa-solid fa-shield-halved mr-2 text-slate-500"></i> 안전보건관리비 계산
+              </h3>
+              
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-px bg-slate-200 border-b">
+                <!-- Calculation 1 -->
+                <div class="bg-white p-4">
+                    <h4 class="font-bold text-md text-slate-800 mb-3 pb-2 border-b">계산 ① <span class="font-normal text-sm text-slate-600">(완제품가액 포함)</span></h4>
+                    <dl class="space-y-2">
+                        <div class="flex justify-between items-center"><dt class="text-sm text-slate-600">대상액</dt><dd class="text-sm font-medium text-slate-800">${formatDisplayCurrency(calculationResult.calc1Result.targetAmount)}</dd></div>
+                        <div class="flex justify-between items-center"><dt class="text-sm text-slate-600">적용 요율</dt><dd class="text-sm font-medium text-slate-800">${(calculationResult.calc1Result.rate * 100).toFixed(2)}%</dd></div>
+                        <div class="flex justify-between items-center"><dt class="text-sm text-slate-600">기초액</dt><dd class="text-sm font-medium text-slate-800">${formatDisplayCurrency(calculationResult.calc1Result.baseAmount)}</dd></div>
+                        <div class="flex justify-between items-center pt-2 mt-2 border-t"><dt class="text-sm font-semibold text-slate-600">산출된 관리비</dt><dd class="text-md font-bold text-slate-800">${formatDisplayCurrency(calculationResult.calc1Result.calculatedFee)}</dd></div>
+                        <p class="text-xs text-slate-500 pt-2">${calculationResult.calc1Result.note}</p>
+                    </dl>
+                </div>
+                
+                <!-- Calculation 2 -->
+                <div class="bg-white p-4">
+                    <h4 class="font-bold text-md text-slate-800 mb-3 pb-2 border-b">계산 ② <span class="font-normal text-sm text-slate-600">(완제품가액 제외, x1.2)</span></h4>
+                    <dl class="space-y-2">
+                        <div class="flex justify-between items-center"><dt class="text-sm text-slate-600">초기 대상액</dt><dd class="text-sm font-medium text-slate-800">${formatDisplayCurrency(calculationResult.calc2Result.targetAmount)}</dd></div>
+                        ${calculationResult.calc2Result.isNegativeExceptionApplied ? `
+                        <div class="flex justify-between items-center text-red-600"><dt class="text-sm">조정된 대상액</dt><dd class="text-sm font-medium">${formatDisplayCurrency(calculationResult.calc2Result.effectiveTargetAmount)}</dd></div>
+                        ` : ''}
+                        <div class="flex justify-between items-center"><dt class="text-sm text-slate-600">적용 요율</dt><dd class="text-sm font-medium text-slate-800">${(calculationResult.calc2Result.rate * 100).toFixed(2)}%</dd></div>
+                        <div class="flex justify-between items-center"><dt class="text-sm text-slate-600">기초액</dt><dd class="text-sm font-medium text-slate-800">${formatDisplayCurrency(calculationResult.calc2Result.baseAmount)}</dd></div>
+                        <div class="flex justify-between items-center pt-2 mt-2 border-t"><dt class="text-sm font-semibold text-slate-600">산출된 관리비 (x1.2)</dt><dd class="text-md font-bold text-slate-800">${formatDisplayCurrency(calculationResult.calc2Result.calculatedFee)}</dd></div>
+                        <p class="text-xs text-slate-500 pt-2">${calculationResult.calc2Result.note}</p>
+                    </dl>
+                </div>
+              </div>
+
+              <!-- Final Result -->
+              <div class="p-4 bg-blue-100 border-t-4 border-blue-500 rounded-b-lg">
+                <div class="flex justify-between items-center">
+                  <dt class="text-lg font-bold text-blue-800">최종 산업안전보건관리비</dt>
+                  <dd class="text-xl font-extrabold text-blue-800">${formatDisplayCurrency(calculationResult.finalFee)}</dd>
+                </div>
+                <p class="text-xs text-slate-600 mt-2">${calculationResult.note}</p>
+              </div>
+            </div>` : '';
+
+
+          const extractedTextHTML = extractedText ? `
+            <div class="mt-8">
+              <h3 class="text-lg font-semibold text-slate-700 p-4 bg-slate-50 border border-b-0 rounded-t-lg">
+                <i class="fa-solid fa-robot mr-2 text-slate-500"></i> AI가 인식한 텍스트 원문
+              </h3>
+              <div class="bg-slate-900 text-white p-4 rounded-b-lg font-mono text-sm whitespace-pre-wrap overflow-x-auto max-h-60 border border-slate-700">${extractedText}</div>
+              <p class="text-xs text-slate-500 mt-2">AI는 위 텍스트를 기반으로 비용 항목을 분석합니다. 만약 텍스트가 원본과 다르다면, 더 선명한 이미지로 다시 시도해주세요.</p>
+            </div>` : '';
+
+          dom.resultContent.innerHTML = `
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                  ${analysisHTML}
+                  <div class="flex flex-col gap-8">
+                    ${calculationHTML || ''}
+                  </div>
+              </div>
+              ${extractedTextHTML}
+          `;
+          dom.resultSection.classList.remove('hidden');
+        };
+
+        // --- EVENT HANDLERS & LOGIC ---
+
+        const handleFile = (file) => {
+            resetState();
+            if (!file) return;
+
+            if (file.type.startsWith('image/')) {
+                handleImageFile(file);
+            } else if (file.type === 'application/pdf') {
+                handlePdfFile(file);
+            } else {
+                showToast('이미지(jpg, png 등) 또는 PDF 파일만 업로드 가능합니다.', 'error');
+            }
+        };
+
+        const handleImageFile = (file) => {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const url = e.target.result;
+                dom.previewContainer.innerHTML = `<img src="${url}" alt="미리보기" class="max-w-full max-h-full object-contain" />`;
+                const base64 = url.split(',')[1];
+                state.analysisData = { base64Images: [base64], mimeType: file.type };
+                updateProcessButtonState();
+            };
+            reader.readAsDataURL(file);
+        };
+        
+        const renderPdfPageForPreview = async (pageNum) => {
+            if (!state.pdfDoc || pageNum < 1 || pageNum > state.pdfDoc.numPages) return;
+
+            const page = await state.pdfDoc.getPage(pageNum);
+            const viewport = page.getViewport({ scale: 1.5 });
+            const canvas = document.createElement('canvas');
+            const context = canvas.getContext('2d');
+            canvas.height = viewport.height;
+            canvas.width = viewport.width;
+
+            await page.render({ canvasContext: context, viewport: viewport }).promise;
+            
+            dom.previewContainer.innerHTML = `<img src="${canvas.toDataURL('image/png')}" alt="PDF 미리보기" class="max-w-full max-h-full object-contain" />`;
+            state.pdfCurrentPage = pageNum;
+            dom.pdfPageInfo.textContent = `${pageNum} / ${state.pdfDoc.numPages}`;
+            dom.pdfPrevBtn.disabled = pageNum <= 1;
+            dom.pdfNextBtn.disabled = pageNum >= state.pdfDoc.numPages;
+        };
+        
+        const processAllPdfPages = async () => {
+            if (!state.pdfDoc) return;
+            showToast(`PDF ${state.pdfDoc.numPages}페이지를 처리 중입니다...`, 'info');
+            const allPagesBase64 = [];
+            
+            try {
+                for (let pageNum = 1; pageNum <= state.pdfDoc.numPages; pageNum++) {
+                    const page = await state.pdfDoc.getPage(pageNum);
+                    const viewport = page.getViewport({ scale: 1.5 });
+                    dom.pdfCanvas.height = viewport.height;
+                    dom.pdfCanvas.width = viewport.width;
+                    const context = dom.pdfCanvas.getContext('2d');
+                    await page.render({ canvasContext: context, viewport: viewport }).promise;
+                    allPagesBase64.push(dom.pdfCanvas.toDataURL('image/png').split(',')[1]);
+                }
+                state.analysisData = { base64Images: allPagesBase64, mimeType: 'image/png' };
+                showToast(`PDF ${state.pdfDoc.numPages}페이지 처리가 완료되었습니다.`, 'success');
+            } catch (error) {
+                 console.error("PDF 처리 오류:", error);
+                 showToast("PDF 페이지 처리 중 오류가 발생했습니다.", 'error');
+                 resetState();
+            } finally {
+                updateProcessButtonState();
+            }
+        };
+
+        const handlePdfFile = (file) => {
+            const reader = new FileReader();
+            reader.onload = async (e) => {
+                const typedarray = new Uint8Array(e.target.result);
+                try {
+                    if (!window.pdfjsLib) {
+                        showToast("PDF 라이브러리를 로드하지 못했습니다.", "error");
+                        return;
+                    }
+                    const pdf = await window.pdfjsLib.getDocument(typedarray).promise;
+                    state.pdfDoc = pdf;
+                    dom.pdfPagination.classList.remove('hidden');
+                    await renderPdfPageForPreview(1); // Show first page preview
+                    await processAllPdfPages(); // Process all pages for analysis in background
+                } catch (error) {
+                    console.error("PDF 로딩 오류:", error);
+                    showToast("PDF 파일을 읽는 중 오류가 발생했습니다.", 'error');
+                    resetState();
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        };
+
+        const handleRecalculate = (options = {}) => {
+            if (!state.extractedData) return;
+
+            try {
+                const data = JSON.parse(JSON.stringify(state.extractedData));
+                
+                if (options.removeItem) {
+                    const { category, index } = options.removeItem;
+                    if (data[category] && data[category][index]) {
+                        data[category].splice(index, 1);
+                    }
+                }
+                
+                data.constructionType = document.getElementById('construction-type-select').value;
+                data.detailsClassification = document.getElementById('details-classification-select').value;
+                
+                const updateItems = (itemsArray, containerId) => {
+                    const container = document.getElementById(containerId);
+                    if (!container) return;
+                    const itemInputs = container.querySelectorAll('.sub-item-amount');
+                    const updatedItems = [];
+                    itemInputs.forEach((input, index) => {
+                        if (itemsArray[index]) {
+                           const updatedItem = { ...itemsArray[index] };
+                           updatedItem.amount = parseCurrencyInput(input.value);
+                           updatedItems.push(updatedItem);
+                        }
+                    });
+                    return updatedItems;
+                };
+
+                if (state.extractedData.directMaterialCostItems.length > 0) {
+                   data.directMaterialCostItems = updateItems(state.extractedData.directMaterialCostItems, 'details-content-direct-material-cost-input');
+                }
+                 if (state.extractedData.directLaborCostItems.length > 0) {
+                    data.directLaborCostItems = updateItems(state.extractedData.directLaborCostItems, 'details-content-direct-labor-cost-input');
+                }
+                
+                data.directMaterialCost = data.directMaterialCostItems.reduce((sum, item) => sum + (item.amount || 0), 0);
+                data.directLaborCost = data.directLaborCostItems.reduce((sum, item) => sum + (item.amount || 0), 0);
+                
+                if (!options.isSubItemChange) {
+                    data.subtotal = parseCurrencyInput(document.getElementById('subtotal-input').value);
+                    data.safetyManagementFee = parseCurrencyInput(document.getElementById('safety-fee-input').value);
+                    const vatInput = document.getElementById('vat-input');
+
+                    if (data.safetyManagementFee > 0) {
+                        const adjustedSubtotal = data.subtotal - data.safetyManagementFee;
+                        data.vat = adjustedSubtotal * 0.1;
+                        data.totalConstructionCost = adjustedSubtotal + data.vat;
+                    } else {
+                        if (vatInput) {
+                            data.vat = parseCurrencyInput(vatInput.value);
+                        } else {
+                            // When transitioning from safety fee > 0 to 0, vatInput is not in the DOM.
+                            // The most logical thing is to recalculate VAT from the current subtotal.
+                            data.vat = data.subtotal * 0.1;
+                        }
+                        data.totalConstructionCost = data.subtotal + data.vat;
+                    }
+                    
+                    data.finishedGoodsValue = parseCurrencyInput(document.getElementById('finished-goods-input').value);
+                    data.indirectMaterialCost = parseCurrencyInput(document.getElementById('indirect-material-cost-input').value);
+                }
+
+                state.extractedData = data;
+                state.calculationResult = calculateSafetyFee(data);
+                
+                clearError();
+                renderResults();
+            } catch (err) {
+                showError(`재계산 중 오류 발생: ${err.message}`);
+                showToast(`재계산 중 오류 발생: ${err.message}`, 'error');
+                state.calculationResult = null;
+                renderResults();
+            }
+        };
+
+
+        const processImage = async () => {
+            if (!state.analysisData || state.analysisData.base64Images.length === 0) {
+                showToast('견적서 이미지 또는 PDF 파일을 먼저 선택해주세요.', 'error');
+                return;
+            }
+
+            setLoading(true);
+            clearError();
+            state.extractedData = null;
+            state.calculationResult = null;
+            dom.resultSection.classList.add('hidden');
+
+            try {
+                const { estimateData, extractedText } = await analyzeEstimate(state.analysisData.base64Images, state.analysisData.mimeType);
+                state.originalExtractedData = JSON.parse(JSON.stringify(estimateData));
+                state.extractedData = estimateData;
+                state.extractedText = extractedText;
+                
+                let effectiveTotalCost = estimateData.totalConstructionCost;
+                let effectiveTotalCostNote = `총 공사금액(${effectiveTotalCost.toLocaleString()}원)`;
+
+                if ((estimateData.safetyManagementFee || 0) > 0) {
+                    const adjustedSubtotal = (estimateData.subtotal || 0) - estimateData.safetyManagementFee;
+                    effectiveTotalCost = adjustedSubtotal * 1.1; // Add 10% VAT
+                    effectiveTotalCostNote = `조정된 총 공사금액(${effectiveTotalCost.toLocaleString()}원)`;
+                }
+
+
+                if (effectiveTotalCost < MIN_TOTAL_COST && !state.forceCalculation) {
+                    const errorMsg = `${effectiveTotalCostNote}이 2천만원 미만이므로 계산 대상이 아닙니다. 계산을 원하시면 체크박스를 선택 후 다시 시도해주세요.`;
+                    showError(errorMsg);
+                    showToast(`총 공사금액이 ${MIN_TOTAL_COST.toLocaleString()}원 미만입니다.`, 'warn');
+                    renderResults();
+                    return;
+                }
+
+                try {
+                    state.calculationResult = calculateSafetyFee(estimateData);
+                    showToast('Pro 모델로 분석 및 계산이 완료되었습니다.', 'success');
+                } catch (calcError) {
+                    if (calcError.message.startsWith('계산 요율을 찾을 수 없습니다')) {
+                        const classificationError = `AI가 분석한 공사 구분('${estimateData.constructionType}')이 올바르지 않을 수 있습니다. 결과 섹션에서 직접 공사 종류를 변경해주세요.`;
+                        showError(classificationError);
+                        showToast('공사 구분을 확인하고 필요시 변경해주세요.', 'warn');
+                        state.calculationResult = null;
+                    } else {
+                        throw calcError;
+                    }
+                }
+            } catch (err) {
+                console.error(err);
+                showError(`분석 중 오류 발생: ${err.message}`);
+                showToast(`분석 중 오류 발생: ${err.message}`, 'error');
+            } finally {
+                setLoading(false);
+                renderResults();
+            }
+        };
+
+        // --- DELEGATED EVENT LISTENERS ---
+        const setupResultListeners = () => {
+            dom.resultContent.addEventListener('change', (e) => {
+                if (e.target.matches('select, input:not(.sub-item-amount)')) {
+                    handleRecalculate();
+                } else if (e.target.matches('.sub-item-amount')) {
+                    handleRecalculate({ isSubItemChange: true });
+                }
+            });
+
+            dom.resultContent.addEventListener('input', (e) => {
+                if (e.target.matches('.currency-input')) {
+                    const originalValue = e.target.value;
+                    const cursorPosition = e.target.selectionStart;
+                    const numCommasBefore = (originalValue.substring(0, cursorPosition).match(/,/g) || []).length;
+
+                    const formattedValue = formatCurrencyInput(originalValue);
+                    
+                    if (originalValue !== formattedValue) {
+                        e.target.value = formattedValue;
+                        const numCommasAfter = (formattedValue.substring(0, cursorPosition).match(/,/g) || []).length;
+                        const commaDifference = numCommasAfter - numCommasBefore;
+                        const newCursorPosition = cursorPosition + commaDifference;
+                        
+                        if (originalValue.length > formattedValue.length && commaDifference === -1) {
+                           e.target.setSelectionRange(newCursorPosition, newCursorPosition);
+                        } else {
+                           e.target.setSelectionRange(cursorPosition, cursorPosition);
+                        }
+                    }
+                }
+            });
+
+            dom.resultContent.addEventListener('click', (e) => {
+                const toggleButton = e.target.closest('.collapsible-toggle');
+                if (toggleButton) {
+                    e.preventDefault();
+                    const content = document.getElementById(toggleButton.dataset.controls);
+                    content.classList.toggle('hidden');
+                    toggleButton.querySelector('i').classList.toggle('rotate-180');
+                }
+                
+                const removeButton = e.target.closest('.remove-item-btn');
+                if (removeButton) {
+                    e.preventDefault();
+                    const listItem = removeButton.closest('li');
+                    const list = listItem.closest('ul');
+                    const allItems = Array.from(list.querySelectorAll('li'));
+                    const itemIndex = allItems.indexOf(listItem);
+                    
+                    const totalInputId = list.querySelector('.sub-item-amount').dataset.categoryTotalId;
+                    let categoryKey;
+                    if (totalInputId === 'direct-material-cost-input') {
+                        categoryKey = 'directMaterialCostItems';
+                    } else if (totalInputId === 'direct-labor-cost-input') {
+                        categoryKey = 'directLaborCostItems';
+                    }
+
+                    if (categoryKey) {
+                        handleRecalculate({ removeItem: { category: categoryKey, index: itemIndex } });
+                    }
+                }
+
+                const recalculateButton = e.target.closest('#recalculate-button');
+                if (recalculateButton) {
+                    e.preventDefault();
+                    showToast('수정된 정보로 다시 계산합니다.', 'info');
+                    handleRecalculate();
+                }
+            });
+        }
+
+
+        // --- EVENT LISTENERS INITIALIZATION ---
+
+        dom.fileInput.addEventListener('change', (e) => handleFile(e.target.files[0]));
+
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            dom.dropZone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+            });
+        });
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dom.dropZone.addEventListener(eventName, () => dom.dropZone.classList.add('border-blue-500', 'bg-blue-50'));
+        });
+        ['dragleave', 'drop'].forEach(eventName => {
+            dom.dropZone.addEventListener(eventName, () => dom.dropZone.classList.remove('border-blue-500', 'bg-blue-50'));
+        });
+        dom.dropZone.addEventListener('drop', (e) => handleFile(e.dataTransfer.files[0]));
+
+        dom.pdfPrevBtn.addEventListener('click', () => renderPdfPageForPreview(state.pdfCurrentPage - 1));
+        dom.pdfNextBtn.addEventListener('click', () => renderPdfPageForPreview(state.pdfCurrentPage + 1));
+        
+        dom.forceCalcCheckbox.addEventListener('change', (e) => {
+            state.forceCalculation = e.target.checked;
+        });
+
+        dom.processButton.addEventListener('click', processImage);
+
+        dom.apiKeySaveBtn.addEventListener('click', saveApiKey);
+        dom.apiKeyClearBtn.addEventListener('click', clearApiKey);
+        dom.apiKeyInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') saveApiKey();
+        });
+        // --- INITIAL UI STATE ---
+        updateApiKeyStatus();
+        updateProcessButtonState();
+        setupResultListeners();
+    </script>
+<script type="module" src="/index.tsx"></script>
+</body>
+</html>

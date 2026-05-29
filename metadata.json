@@ -1,0 +1,6 @@
+{
+  "name": "web용 산업안전보건관리비 계산기",
+  "description": "견적서 이미지를 업로드하여 산업안전보건관리비를 자동으로 계산하는 웹 애플리케이션입니다. Gemini API를 사용하여 이미지에서 직접재료비, 간접재료비, 노무비 등의 항목을 추출하고, 관련 법규에 따라 관리비를 계산합니다.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
