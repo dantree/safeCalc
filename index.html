@@ -105,6 +105,13 @@
                         </button>
                     </div>
                     <p id="api-key-status" class="text-xs mt-2 text-amber-600">API 키가 저장되지 않았습니다.</p>
+                    <p class="text-xs text-slate-500 mt-2 leading-relaxed">
+                        <i class="fa-solid fa-circle-info mr-1"></i>
+                        2026년 3월 이후 Google은 <strong>무료 API 키에서 Pro 모델 사용을 제한</strong>했습니다.
+                        Pro가 안 되면 Flash로 자동 전환됩니다. Pro를 꼭 쓰려면
+                        <a href="https://aistudio.google.com/" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline">AI Studio</a>
+                        에서 결제 설정을 확인하세요.
+                    </p>
                 </div>
 
                 <!-- File Upload -->
@@ -263,7 +270,7 @@
             state.isLoading = loading;
             dom.processButton.disabled = loading || !state.analysisData;
             if (loading) {
-                dom.buttonText.textContent = 'Pro 모델로 분석 중...';
+                dom.buttonText.textContent = '분석 중... (Pro → Flash 자동 전환)';
                 dom.buttonIconContainer.innerHTML = `<div class="inline-block h-5 w-5 animate-spin rounded-full border-2 border-solid border-current border-r-transparent align-[-0.125em] motion-reduce:animate-[spin_1.5s_linear_infinite]" role="status"></div>`;
             } else {
                 dom.buttonText.textContent = '분석 및 계산 실행';
@@ -919,7 +926,7 @@
             dom.resultSection.classList.add('hidden');
 
             try {
-                const { estimateData, extractedText } = await analyzeEstimate(state.analysisData.base64Images, state.analysisData.mimeType);
+                const { estimateData, extractedText, modelNote } = await analyzeEstimate(state.analysisData.base64Images, state.analysisData.mimeType);
                 state.originalExtractedData = JSON.parse(JSON.stringify(estimateData));
                 state.extractedData = estimateData;
                 state.extractedText = extractedText;
@@ -944,7 +951,10 @@
 
                 try {
                     state.calculationResult = calculateSafetyFee(estimateData);
-                    showToast('Pro 모델로 분석 및 계산이 완료되었습니다.', 'success');
+                    if (modelNote) {
+                        showToast(modelNote, 'warn');
+                    }
+                    showToast('분석 및 계산이 완료되었습니다.', 'success');
                 } catch (calcError) {
                     if (calcError.message.startsWith('계산 요율을 찾을 수 없습니다')) {
                         const classificationError = `AI가 분석한 공사 구분('${estimateData.constructionType}')이 올바르지 않을 수 있습니다. 결과 섹션에서 직접 공사 종류를 변경해주세요.`;

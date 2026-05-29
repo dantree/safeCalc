@@ -1,7 +1,17 @@
 import { GoogleGenAI, Type } from "@google/genai";
 
 export const ANALYSIS_MODEL = "gemini-2.5-pro";
-const OCR_MODEL = "gemini-2.5-flash";
+export const FALLBACK_MODEL = "gemini-2.5-flash";
+const OCR_MODEL = FALLBACK_MODEL;
+
+function isProAccessError(error) {
+  const raw = (error?.message || String(error)).toLowerCase();
+  return (
+    /429|resource_exhausted|quota|rate limit|billing|permission|prepay|postpay|paid|403|404|not found|not available|limit exceeded/.test(
+      raw
+    )
+  );
+}
 
 function formatGeminiError(error) {
   const raw = error?.message || String(error);
@@ -29,9 +39,10 @@ function formatGeminiError(error) {
     lower.includes("resource_exhausted") ||
     lower.includes("quota") ||
     lower.includes("rate limit") ||
-    lower.includes("429")
+    lower.includes("429") ||
+    lower.includes("billing")
   ) {
-    return "Gemini API 할당량/요청 한도를 초과했습니다. Google AI Studio에서 사용량을 확인하거나 잠시 후 다시 시도해주세요.";
+    return "Gemini 2.5 Pro 무료 한도가 없거나 결제 설정이 필요합니다. (2026년 3월 이후 Google 정책 변경) Flash 모델로 자동 재시도합니다.";
   }
   if (lower.includes("not found") || lower.includes("model")) {
     return `Gemini 모델(${ANALYSIS_MODEL})을 사용할 수 없습니다. API 키 권한과 모델 접근 가능 여부를 확인해주세요.`;
@@ -53,6 +64,20 @@ async function generateContentSafe(ai, params) {
     return await ai.models.generateContent(params);
   } catch (error) {
     throw toAnalyzeError(error);
+  }
+}
+
+async function generateWithProFallback(ai, params) {
+  try {
+    const response = await ai.models.generateContent({ ...params, model: ANALYSIS_MODEL });
+    return { response, model: ANALYSIS_MODEL, usedFallback: false };
+  } catch (error) {
+    if (!isProAccessError(error)) {
+      throw toAnalyzeError(error);
+    }
+    console.warn("[analyze] Pro unavailable, falling back to Flash:", error?.message);
+    const response = await ai.models.generateContent({ ...params, model: FALLBACK_MODEL });
+    return { response, model: FALLBACK_MODEL, usedFallback: true };
   }
 }
 
@@ -84,6 +109,7 @@ export async function runAnalyze({ base64Images, mimeType, apiKey }) {
   }
 
   const model = ANALYSIS_MODEL;
+  let usedFallback = false;
   const ai = new GoogleGenAI({
     apiKey,
     httpOptions: {
@@ -186,8 +212,8 @@ export async function runAnalyze({ base64Images, mimeType, apiKey }) {
     throw err;
   }
 
-  const jsonResponse = await generateContentSafe(ai, {
-    model,
+  const { response: jsonResponse, model: analysisModel, usedFallback: fallbackUsed } =
+    await generateWithProFallback(ai, {
     contents: {
       parts: [
         {
@@ -200,6 +226,7 @@ export async function runAnalyze({ base64Images, mimeType, apiKey }) {
       responseSchema: schema,
     },
   });
+  usedFallback = fallbackUsed;
 
   const parsedData = JSON.parse(jsonResponse.text?.trim() || "{}");
 
@@ -232,5 +259,13 @@ export async function runAnalyze({ base64Images, mimeType, apiKey }) {
     estimateData.subtotal = estimateData.totalConstructionCost - estimateData.vat;
   }
 
-  return { estimateData, extractedText, model };
+  return {
+    estimateData,
+    extractedText,
+    model: analysisModel,
+    usedFallback,
+    modelNote: usedFallback
+      ? "Gemini 2.5 Pro를 사용할 수 없어 Flash 모델로 분석했습니다. Pro를 쓰려면 AI Studio에서 결제(Prepay/Postpay) 설정이 필요할 수 있습니다."
+      : null,
+  };
 }
