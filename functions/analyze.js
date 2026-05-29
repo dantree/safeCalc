@@ -1,6 +1,60 @@
 import { GoogleGenAI, Type } from "@google/genai";
 
 export const ANALYSIS_MODEL = "gemini-2.5-pro";
+const OCR_MODEL = "gemini-2.5-flash";
+
+function formatGeminiError(error) {
+  const raw = error?.message || String(error);
+  let message = raw;
+  try {
+    const parsed = JSON.parse(raw);
+    message = parsed?.error?.message || parsed?.message || raw;
+  } catch {
+    const jsonMatch = raw.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+      try {
+        const parsed = JSON.parse(jsonMatch[0]);
+        message = parsed?.error?.message || message;
+      } catch {
+        /* keep raw */
+      }
+    }
+  }
+
+  const lower = message.toLowerCase();
+  if (lower.includes("api key not valid") || lower.includes("api_key_invalid")) {
+    return "Gemini API 키가 유효하지 않습니다. AI Studio에서 새 키를 발급한 뒤 다시 저장해주세요.";
+  }
+  if (
+    lower.includes("resource_exhausted") ||
+    lower.includes("quota") ||
+    lower.includes("rate limit") ||
+    lower.includes("429")
+  ) {
+    return "Gemini API 할당량/요청 한도를 초과했습니다. Google AI Studio에서 사용량을 확인하거나 잠시 후 다시 시도해주세요.";
+  }
+  if (lower.includes("not found") || lower.includes("model")) {
+    return `Gemini 모델(${ANALYSIS_MODEL})을 사용할 수 없습니다. API 키 권한과 모델 접근 가능 여부를 확인해주세요.`;
+  }
+  return message;
+}
+
+function toAnalyzeError(error, fallbackStatus = 500) {
+  const err = new Error(formatGeminiError(error));
+  const raw = error?.message || "";
+  err.status = fallbackStatus;
+  if (/429|resource_exhausted|quota|rate limit/i.test(raw)) err.status = 429;
+  if (/api key not valid|api_key_invalid/i.test(raw)) err.status = 401;
+  return err;
+}
+
+async function generateContentSafe(ai, params) {
+  try {
+    return await ai.models.generateContent(params);
+  } catch (error) {
+    throw toAnalyzeError(error);
+  }
+}
 
 export function resolveApiKey({ headers = {}, body = {} }) {
   const fromHeader = headers["x-gemini-api-key"] || headers["X-Gemini-Api-Key"];
@@ -118,8 +172,8 @@ export async function runAnalyze({ base64Images, mimeType, apiKey }) {
     text: "You are an Optical Character Recognition (OCR) specialist. Extract all visible text from the following series of document pages. Combine the text from all pages into a single, continuous text block, maintaining the original order of the pages.",
   };
 
-  const textResponse = await ai.models.generateContent({
-    model,
+  const textResponse = await generateContentSafe(ai, {
+    model: OCR_MODEL,
     contents: { parts: [textPart, ...imageParts] },
   });
 
@@ -132,7 +186,7 @@ export async function runAnalyze({ base64Images, mimeType, apiKey }) {
     throw err;
   }
 
-  const jsonResponse = await ai.models.generateContent({
+  const jsonResponse = await generateContentSafe(ai, {
     model,
     contents: {
       parts: [
